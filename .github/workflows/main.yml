@@ -19,6 +19,13 @@ jobs:
 
       - name: Build debug APK
         run: |
+          GW=$(find . -name gradlew -not -path "./.git/*" | head -1)
+          if [ -z "$GW" ]; then
+            echo "gradlew sapadli nahi. Repository madhe hya files ahet:"
+            find . -maxdepth 3 -not -path "./.git*" | head -60
+            exit 1
+          fi
+          cd "$(dirname "$GW")"
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
@@ -26,4 +33,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: RideCompare-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: "**/app/build/outputs/apk/debug/app-debug.apk"
