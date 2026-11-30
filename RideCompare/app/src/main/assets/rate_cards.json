@@ -1,0 +1,49 @@
+{
+  "_readme": "SAMPLE numbers only. Open each app for a few of your usual trips and adjust these so the estimates match. All amounts are in rupees. perKm applies after includedKm; perMin applies to the whole trip time. Remove a category (AUTO/BIKE/CAR) from an app that does not offer it in your city.",
+  "providers": [
+    {
+      "id": "uber",
+      "name": "Uber",
+      "packages": ["com.ubercab"],
+      "labelKeywords": ["uber"],
+      "rates": {
+        "AUTO": { "base": 30, "includedKm": 1.5, "perKm": 14, "perMin": 1.0, "minFare": 35 },
+        "BIKE": { "base": 20, "includedKm": 1.5, "perKm": 7, "perMin": 0.5, "minFare": 25 },
+        "CAR":  { "base": 55, "includedKm": 1.0, "perKm": 17, "perMin": 1.5, "minFare": 90 }
+      }
+    },
+    {
+      "id": "ola",
+      "name": "Ola",
+      "packages": ["com.olacabs.customer"],
+      "labelKeywords": ["ola"],
+      "rates": {
+        "AUTO": { "base": 30, "includedKm": 1.5, "perKm": 13, "perMin": 1.0, "minFare": 35 },
+        "BIKE": { "base": 20, "includedKm": 1.5, "perKm": 6.5, "perMin": 0.5, "minFare": 25 },
+        "CAR":  { "base": 50, "includedKm": 1.0, "perKm": 16, "perMin": 1.5, "minFare": 85 }
+      }
+    },
+    {
+      "id": "rapido",
+      "name": "Rapido",
+      "packages": ["com.rapido.passenger"],
+      "labelKeywords": ["rapido"],
+      "rates": {
+        "AUTO": { "base": 25, "includedKm": 1.5, "perKm": 12, "perMin": 0.8, "minFare": 30 },
+        "BIKE": { "base": 15, "includedKm": 1.5, "perKm": 5.5, "perMin": 0.4, "minFare": 20 },
+        "CAR":  { "base": 50, "includedKm": 1.0, "perKm": 15, "perMin": 1.3, "minFare": 80 }
+      }
+    },
+    {
+      "id": "bharattaxi",
+      "name": "Bharat Taxi",
+      "packages": [],
+      "labelKeywords": ["bharat taxi"],
+      "rates": {
+        "AUTO": { "base": 25, "includedKm": 1.5, "perKm": 12, "perMin": 0.5, "minFare": 30 },
+        "BIKE": { "base": 15, "includedKm": 1.5, "perKm": 5, "perMin": 0.3, "minFare": 20 },
+        "CAR":  { "base": 45, "includedKm": 1.0, "perKm": 14, "perMin": 1.0, "minFare": 75 }
+      }
+    }
+  ]
+}
