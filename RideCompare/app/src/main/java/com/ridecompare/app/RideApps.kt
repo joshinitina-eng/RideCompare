@@ -43,17 +43,64 @@ object RideApps {
             openPlayStore(context, quote.provider.name)
             return
         }
-        if (quote.provider.id == "uber" && openUberWithTrip(context, pkg, from, to)) return
+        val opened = when (quote.provider.id) {
+            "uber" -> openUberWithTrip(context, pkg, from, to)
+            "ola" -> openOlaWithTrip(context, pkg, quote.category, from, to)
+            else -> {
+                // No documented pre-fill link: copy the drop address first so it can always be pasted,
+                // then try a standard map link, which the app uses only if it supports one.
+                copyDrop(context, quote.provider.name, to)
+                openWithGeoLink(context, pkg, to)
+            }
+        }
+        if (opened) return
 
-        // Other apps have no public "pre-fill the trip" link, so copy the drop address for pasting.
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val dropText = listOf(to.name, to.detail).filter { it.isNotBlank() }.joinToString(", ")
-        clipboard.setPrimaryClip(ClipData.newPlainText("Drop location", dropText))
-        Toast.makeText(context, "Drop address copied – paste it in ${quote.provider.name}", Toast.LENGTH_LONG).show()
-
+        if (quote.provider.id == "uber" || quote.provider.id == "ola") copyDrop(context, quote.provider.name, to)
         val launch = context.packageManager.getLaunchIntentForPackage(pkg)
         if (launch != null) context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         else openPlayStore(context, quote.provider.name)
+    }
+
+    private fun copyDrop(context: Context, appName: String, to: Place) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val dropText = listOf(to.name, to.detail).filter { it.isNotBlank() }.joinToString(", ")
+        clipboard.setPrimaryClip(ClipData.newPlainText("Drop location", dropText))
+        Toast.makeText(context, "Drop address copied – paste it in $appName if it isn't filled in", Toast.LENGTH_LONG).show()
+    }
+
+    private fun tryStart(context: Context, intent: Intent): Boolean = try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    } catch (e: SecurityException) {
+        false
+    }
+
+    /** Ola's documented app deep link (developers.olacabs.com/docs/deep-linking). */
+    private fun openOlaWithTrip(context: Context, pkg: String, category: Category, from: Place, to: Place): Boolean {
+        val olaCategory = when (category) {
+            Category.AUTO -> "auto"
+            Category.BIKE -> "bike"
+            Category.CAR -> "mini"
+        }
+        val uri = Uri.parse("olacabs://app/launch").buildUpon()
+            .appendQueryParameter("lat", from.lat.toString())
+            .appendQueryParameter("lng", from.lon.toString())
+            .appendQueryParameter("drop_lat", to.lat.toString())
+            .appendQueryParameter("drop_lng", to.lon.toString())
+            .appendQueryParameter("category", olaCategory)
+            .appendQueryParameter("landing_page", "bk")
+            .appendQueryParameter("utm_source", "ridecompare")
+            .build()
+        return tryStart(context, Intent(Intent.ACTION_VIEW, uri).setPackage(pkg))
+    }
+
+    /** Standard Android map link sent only to that app; opens it with the drop point if the app supports map links. */
+    private fun openWithGeoLink(context: Context, pkg: String, to: Place): Boolean {
+        val label = Uri.encode(to.name)
+        val uri = Uri.parse("geo:${to.lat},${to.lon}?q=${to.lat},${to.lon}($label)")
+        return tryStart(context, Intent(Intent.ACTION_VIEW, uri).setPackage(pkg))
     }
 
     /** Uber's documented universal link pre-fills pickup and drop. */
@@ -67,12 +114,7 @@ object RideApps {
             .appendQueryParameter("dropoff[longitude]", to.lon.toString())
             .appendQueryParameter("dropoff[nickname]", to.name)
             .build()
-        return try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            true
-        } catch (e: ActivityNotFoundException) {
-            false
-        }
+        return tryStart(context, Intent(Intent.ACTION_VIEW, uri).setPackage(pkg))
     }
 
     private fun openPlayStore(context: Context, appName: String) {
