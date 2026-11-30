@@ -117,7 +117,7 @@ object RideApps {
         return tryStart(context, Intent(Intent.ACTION_VIEW, uri).setPackage(pkg))
     }
 
-    private fun openPlayStore(context: Context, appName: String) {
+    fun openPlayStore(context: Context, appName: String) {
         val q = Uri.encode(appName)
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=$q&c=apps")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

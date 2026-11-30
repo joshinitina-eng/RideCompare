@@ -1,6 +1,7 @@
 package com.ridecompare.app
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -9,12 +10,17 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.coroutines.cancellation.CancellationException
 
 enum class Field { PICKUP, DROP }
 
+data class Trip(val from: Place, val to: Place)
+
 class CompareViewModel(app: Application) : AndroidViewModel(app) {
     private val providers: List<Provider> = RateCards.load(app)
+    private val prefs = app.getSharedPreferences("ridecompare", Context.MODE_PRIVATE)
 
     var pickupText by mutableStateOf("")
         private set
@@ -39,8 +45,23 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var notInstalled by mutableStateOf<List<Provider>>(emptyList())
         private set
+    var selected by mutableStateOf(Category.AUTO)
+    var recent by mutableStateOf(loadRecent())
+        private set
+    /** Each ride app with its installed package name, or null when it isn't on the phone. */
+    var apps by mutableStateOf<List<Pair<Provider, String?>>>(emptyList())
+        private set
 
     private var searchJob: Job? = null
+
+    init {
+        refreshApps()
+    }
+
+    fun refreshApps() {
+        val installed = RideApps.installedApps(getApplication())
+        apps = providers.map { it to RideApps.findPackage(it, installed) }
+    }
 
     fun onTextChange(field: Field, text: String) {
         if (field == Field.PICKUP) { pickupText = text; pickup = null } else { dropText = text; drop = null }
@@ -91,21 +112,35 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
         if (pickup != null && drop != null) compare()
     }
 
+    fun useTrip(trip: Trip) {
+        pickup = trip.from; pickupText = trip.from.name
+        drop = trip.to; dropText = trip.to.name
+        compare()
+    }
+
+    fun back() {
+        results = emptyMap()
+        route = null
+    }
+
+    /** Works even if the user only typed text: the best search match is used for that field. */
     fun compare() {
-        val from = pickup ?: return
-        val to = drop ?: return
+        searchJob?.cancel()
         viewModelScope.launch {
             loading = true
             error = null
+            suggestions = emptyList()
+            activeField = null
             try {
+                val from = pickup ?: resolve(pickupText, "pickup", near = drop).also { pickup = it; pickupText = it.name }
+                val to = drop ?: resolve(dropText, "drop", near = from).also { drop = it; dropText = it.name }
                 val r = GeoService.route(from, to)
-                route = r
-                val installed = RideApps.installedApps(getApplication())
-                val pkgs = providers.associateWith { RideApps.findPackage(it, installed) }
+                refreshApps()
+                val pkgs = apps.toMap()
                 val onPhone = providers.filter { pkgs[it] != null }
                 val shown = onPhone.ifEmpty { providers } // nothing installed: show all, with Install buttons
                 notInstalled = if (onPhone.isEmpty()) emptyList() else providers.filter { pkgs[it] == null }
-                results = Category.entries.associateWith { cat ->
+                val newResults = Category.entries.associateWith { cat ->
                     shown.mapNotNull { p ->
                         p.rates[cat]?.let { card ->
                             val (low, high) = FareEngine.estimate(card, r)
@@ -113,13 +148,50 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }.sortedBy { it.mid }
                 }.filterValues { it.isNotEmpty() }
+                if (selected !in newResults.keys) selected = newResults.keys.firstOrNull() ?: Category.AUTO
+                results = newResults
+                route = r
+                saveRecent(Trip(from, to))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = "Couldn't get the road route: ${e.message ?: "check your internet"}"
+                error = e.message ?: "Something went wrong. Check your internet and try again."
             } finally {
                 loading = false
             }
         }
+    }
+
+    private suspend fun resolve(text: String, label: String, near: Place?): Place {
+        val q = text.trim()
+        if (q.isEmpty()) throw IllegalStateException("Enter a $label location")
+        return try {
+            GeoService.search(q, near).firstOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw IllegalStateException("Couldn't search the $label location. Check your internet.")
+        } ?: throw IllegalStateException("No place found for \"$q\". Try a nearby landmark or area name.")
+    }
+
+    // ----- recent trips (last 3, kept on the phone) -----
+    private fun placeJson(p: Place) = JSONObject().put("name", p.name).put("detail", p.detail).put("lat", p.lat).put("lon", p.lon)
+
+    private fun placeOf(o: JSONObject) = Place(o.getString("name"), o.optString("detail"), o.getDouble("lat"), o.getDouble("lon"))
+
+    private fun loadRecent(): List<Trip> = runCatching {
+        val a = JSONArray(prefs.getString("recent", "[]"))
+        (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            Trip(placeOf(o.getJSONObject("from")), placeOf(o.getJSONObject("to")))
+        }
+    }.getOrDefault(emptyList())
+
+    private fun saveRecent(trip: Trip) {
+        val list = (listOf(trip) + recent.filterNot { it.from.name == trip.from.name && it.to.name == trip.to.name }).take(3)
+        recent = list
+        val a = JSONArray()
+        list.forEach { a.put(JSONObject().put("from", placeJson(it.from)).put("to", placeJson(it.to))) }
+        prefs.edit().putString("recent", a.toString()).apply()
     }
 }
