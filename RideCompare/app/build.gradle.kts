@@ -16,6 +16,17 @@ android {
         versionName = "1.0"
     }
 
+    // Fixed signing key kept in the project, so every GitHub build can update the installed app.
+    // Fine for personal use; make a separate private key before publishing on the Play Store.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("ridecompare-debug.jks")
+            storePassword = "android"
+            keyAlias = "ridecompare"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
