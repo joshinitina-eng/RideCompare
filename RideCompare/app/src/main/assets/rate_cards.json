@@ -1,5 +1,5 @@
 {
-  "_readme": "Amounts in rupees. fare = base + (km beyond includedKm) x perKm + minutes x perMin, never below minFare. spread = [low, high] multipliers for the range shown; [1, 1] shows a single price. Bharat Taxi rates were fitted from 5 real Pune trips (6.9-26.7 km), within about Rs 1 of the app. Uber, Ola and Rapido are still SAMPLE numbers.",
+  "_readme": "Amounts in rupees. fare = base + (km beyond includedKm) x perKm + minutes x perMin, never below minFare. spread = [low, high] multipliers for the range shown; [1, 1] shows a single price. Bharat Taxi rates were fitted from 5 real Pune trips (6.9-26.7 km), within about Rs 1 of the app. Uber Auto and Car were fitted from 5 real Pune trips (3-26.7 km): Auto within about 5%, Car within about 8.5%. Uber Bike, Ola and Rapido are still SAMPLE numbers.",
   "providers": [
     {
       "id": "uber",
@@ -12,11 +12,11 @@
       ],
       "rates": {
         "AUTO": {
-          "base": 30,
-          "includedKm": 1.5,
-          "perKm": 14,
-          "perMin": 1.0,
-          "minFare": 35
+          "base": 19.3,
+          "includedKm": 0,
+          "perKm": 19.24,
+          "perMin": 0,
+          "minFare": 0
         },
         "BIKE": {
           "base": 20,
@@ -26,13 +26,18 @@
           "minFare": 25
         },
         "CAR": {
-          "base": 55,
-          "includedKm": 1.0,
-          "perKm": 17,
-          "perMin": 1.5,
-          "minFare": 90
+          "base": 60.7,
+          "includedKm": 0,
+          "perKm": 15.91,
+          "perMin": 0,
+          "minFare": 0
         }
-      }
+      },
+      "spread": [
+        0.93,
+        1.08
+      ],
+      "_fitted_from": "CAR = Uber Go AC (cheapest car). Go Sedan is about 1.5% more. Uber prices move with demand, so the range is wider than Bharat Taxi's. BIKE is still a sample."
     },
     {
       "id": "ola",
