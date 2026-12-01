@@ -38,9 +38,9 @@ object FareEngine {
      * Estimate = base + (km beyond included) x perKm + minutes x perMin, never below minFare.
      * Shown as a range because the apps add taxes, tolls, surge and discounts.
      */
-    fun estimate(card: RateCard, route: Route): Pair<Int, Int> {
+    fun estimate(card: RateCard, route: Route, factor: Double = 1.0): Pair<Int, Int> {
         val billableKm = (route.distanceKm - card.includedKm).coerceAtLeast(0.0)
-        val fare = maxOf(card.base + billableKm * card.perKm + route.durationMin * card.perMin, card.minFare)
+        val fare = maxOf(card.base + billableKm * card.perKm + route.durationMin * card.perMin, card.minFare) * factor
         return Math.round(fare * 0.92).toInt() to Math.round(fare * 1.10).toInt()
     }
 }

@@ -21,6 +21,7 @@ data class Trip(val from: Place, val to: Place)
 class CompareViewModel(app: Application) : AndroidViewModel(app) {
     private val providers: List<Provider> = RateCards.load(app)
     private val prefs = app.getSharedPreferences("ridecompare", Context.MODE_PRIVATE)
+    private val calibration = Calibration(app)
 
     var pickupText by mutableStateOf("")
         private set
@@ -51,6 +52,12 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
     /** Each ride app with its installed package name, or null when it isn't on the phone. */
     var apps by mutableStateOf<List<Pair<Provider, String?>>>(emptyList())
         private set
+
+    /** The app the user opened from the results; asked about when they come back. */
+    var askFareFor by mutableStateOf<FareQuote?>(null)
+        private set
+    private var pending: FareQuote? = null
+    private var leftApp = false
 
     private var searchJob: Job? = null
 
@@ -112,10 +119,18 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
         if (pickup != null && drop != null) compare()
     }
 
-    fun useTrip(trip: Trip) {
-        pickup = trip.from; pickupText = trip.from.name
+    /** Tap on a history entry: it becomes the drop; its pickup is used only if pickup is still empty. */
+    fun useHistory(trip: Trip) {
         drop = trip.to; dropText = trip.to.name
+        if (pickup == null && pickupText.isBlank()) { pickup = trip.from; pickupText = trip.from.name }
+        suggestions = emptyList()
+        activeField = null
         compare()
+    }
+
+    fun clearHistory() {
+        recent = emptyList()
+        prefs.edit().remove("recent").apply()
     }
 
     fun back() {
@@ -136,18 +151,7 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
                 val to = drop ?: resolve(dropText, "drop", near = from).also { drop = it; dropText = it.name }
                 val r = GeoService.route(from, to)
                 refreshApps()
-                val pkgs = apps.toMap()
-                val onPhone = providers.filter { pkgs[it] != null }
-                val shown = onPhone.ifEmpty { providers } // nothing installed: show all, with Install buttons
-                notInstalled = if (onPhone.isEmpty()) emptyList() else providers.filter { pkgs[it] == null }
-                val newResults = Category.entries.associateWith { cat ->
-                    shown.mapNotNull { p ->
-                        p.rates[cat]?.let { card ->
-                            val (low, high) = FareEngine.estimate(card, r)
-                            FareQuote(p, cat, low, high, pkgs[p])
-                        }
-                    }.sortedBy { it.mid }
-                }.filterValues { it.isNotEmpty() }
+                val newResults = build(r)
                 if (selected !in newResults.keys) selected = newResults.keys.firstOrNull() ?: Category.AUTO
                 results = newResults
                 route = r
@@ -162,6 +166,50 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun build(r: Route): Map<Category, List<FareQuote>> {
+        val pkgs = apps.toMap()
+        val onPhone = providers.filter { pkgs[it] != null }
+        val shown = onPhone.ifEmpty { providers } // nothing installed: show all, with Install buttons
+        notInstalled = if (onPhone.isEmpty()) emptyList() else providers.filter { pkgs[it] == null }
+        return Category.entries.associateWith { cat ->
+            shown.mapNotNull { p ->
+                p.rates[cat]?.let { card ->
+                    val (factor, samples) = calibration.factor(p, cat)
+                    val (low, high) = FareEngine.estimate(card, r, factor)
+                    FareQuote(p, cat, low, high, pkgs[p], factor, samples)
+                }
+            }.sortedBy { it.mid }
+        }.filterValues { it.isNotEmpty() }
+    }
+
+    // ----- learning from real fares -----
+    fun opened(quote: FareQuote) {
+        if (quote.installed) { pending = quote; leftApp = false }
+    }
+
+    fun onStop() {
+        if (pending != null) leftApp = true
+    }
+
+    fun onResume() {
+        if (pending != null && leftApp) {
+            askFareFor = pending
+            pending = null
+            leftApp = false
+        }
+    }
+
+    fun recordActual(quote: FareQuote, rupees: Int) {
+        val rawMid = quote.mid / quote.factor
+        if (rawMid > 0) calibration.add(quote.provider, quote.category, rupees / rawMid)
+        askFareFor = null
+        route?.let { results = build(it) }
+    }
+
+    fun dismissAsk() {
+        askFareFor = null
+    }
+
     private suspend fun resolve(text: String, label: String, near: Place?): Place {
         val q = text.trim()
         if (q.isEmpty()) throw IllegalStateException("Enter a $label location")
@@ -174,7 +222,7 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
         } ?: throw IllegalStateException("No place found for \"$q\". Try a nearby landmark or area name.")
     }
 
-    // ----- recent trips (last 3, kept on the phone) -----
+    // ----- trip history (last 20, kept on the phone) -----
     private fun placeJson(p: Place) = JSONObject().put("name", p.name).put("detail", p.detail).put("lat", p.lat).put("lon", p.lon)
 
     private fun placeOf(o: JSONObject) = Place(o.getString("name"), o.optString("detail"), o.getDouble("lat"), o.getDouble("lon"))
@@ -188,7 +236,7 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrDefault(emptyList())
 
     private fun saveRecent(trip: Trip) {
-        val list = (listOf(trip) + recent.filterNot { it.from.name == trip.from.name && it.to.name == trip.to.name }).take(3)
+        val list = (listOf(trip) + recent.filterNot { it.from.name == trip.from.name && it.to.name == trip.to.name }).take(20)
         recent = list
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("from", placeJson(it.from)).put("to", placeJson(it.to))) }

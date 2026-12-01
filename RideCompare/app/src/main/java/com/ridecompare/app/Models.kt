@@ -28,6 +28,10 @@ data class FareQuote(
     val low: Int,
     val high: Int,
     val packageName: String?,
+    /** Correction learned from the fares you entered (1.0 = not tuned). */
+    val factor: Double = 1.0,
+    /** How many of your trips the correction is based on. */
+    val samples: Int = 0,
 ) {
     val installed: Boolean get() = packageName != null
     val mid: Int get() = (low + high) / 2
