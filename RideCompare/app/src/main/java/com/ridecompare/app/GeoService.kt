@@ -33,9 +33,25 @@ object GeoService {
     suspend fun search(query: String, near: Place?): List<Place> = withContext(Dispatchers.IO) {
         val q = URLEncoder.encode(query, "UTF-8")
         val bias = near?.let { "&lat=${it.lat}&lon=${it.lon}" } ?: "&lat=20.59&lon=78.96" // India centre
-        val json = JSONObject(get("https://photon.komoot.io/api/?q=$q&limit=6&lang=en$bias"))
+        parsePlaces(JSONObject(get("https://photon.komoot.io/api/?q=$q&limit=6&lang=en$bias")))
+    }
+
+    /** Name of the place at a map point; keeps the exact point the user pinned. */
+    suspend fun reverse(lat: Double, lon: Double): Place = withContext(Dispatchers.IO) {
+        val found = runCatching {
+            parsePlaces(JSONObject(get("https://photon.komoot.io/reverse?lat=$lat&lon=$lon&lang=en&limit=1"))).firstOrNull()
+        }.getOrNull()
+        Place(
+            name = found?.name ?: "Pinned location",
+            detail = found?.detail ?: "%.5f, %.5f".format(lat, lon),
+            lat = lat,
+            lon = lon,
+        )
+    }
+
+    private fun parsePlaces(json: JSONObject): List<Place> {
         val features = json.getJSONArray("features")
-        (0 until features.length()).map { i ->
+        return (0 until features.length()).map { i ->
             val f = features.getJSONObject(i)
             val p = f.getJSONObject("properties")
             val c = f.getJSONObject("geometry").getJSONArray("coordinates")

@@ -61,6 +61,42 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
 
     private var searchJob: Job? = null
 
+    // ----- choosing the drop on a map -----
+    var mapOpen by mutableStateOf(false)
+        private set
+    /** The place under the map pin (null while its name is being looked up). */
+    var mapPlace by mutableStateOf<Place?>(null)
+        private set
+    private var mapJob: Job? = null
+
+    fun openMap() {
+        mapPlace = null
+        suggestions = emptyList()
+        activeField = null
+        mapOpen = true
+    }
+
+    fun closeMap() {
+        mapJob?.cancel()
+        mapOpen = false
+    }
+
+    fun onMapMoved(lat: Double, lon: Double) {
+        mapJob?.cancel()
+        mapPlace = null
+        mapJob = viewModelScope.launch {
+            mapPlace = GeoService.reverse(lat, lon)
+        }
+    }
+
+    fun setDropFromMap() {
+        val place = mapPlace ?: return
+        drop = place
+        dropText = place.name
+        closeMap()
+        if (pickup != null || pickupText.isNotBlank()) compare()
+    }
+
     init {
         refreshApps()
     }
@@ -175,7 +211,7 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
             shown.mapNotNull { p ->
                 p.rates[cat]?.let { card ->
                     val (factor, samples) = calibration.factor(p, cat)
-                    val (low, high) = FareEngine.estimate(card, r, factor)
+                    val (low, high) = FareEngine.estimate(card, r, factor, p.spreadLow, p.spreadHigh)
                     FareQuote(p, cat, low, high, pkgs[p], factor, samples)
                 }
             }.sortedBy { it.mid }

@@ -1,5 +1,5 @@
 {
-  "_readme": "Amounts in rupees. fare = base + (km beyond includedKm) x perKm + minutes x perMin, never below minFare. spread = [low, high] multipliers for the range shown; [1, 1] shows a single price. Bharat Taxi rates were fitted from 5 real Pune trips (6.9-26.7 km), within about Rs 1 of the app. Uber Auto and Car were fitted from 5 real Pune trips (3-26.7 km): Auto within about 5%, Car within about 8.5%. Uber Bike, Ola and Rapido are still SAMPLE numbers.",
+  "_readme": "Amounts in rupees. fare = base + (km beyond includedKm) x perKm + minutes x perMin, never below minFare. spread = [low, high] multipliers for the range shown; [1, 1] shows a single price. Bharat Taxi rates were fitted from 5 real Pune trips (6.9-26.7 km), within about Rs 1 of the app. Uber Auto and Car were fitted from 5 real Pune trips (3-26.7 km): Auto within about 5%, Car within about 8.5%. Ola Auto and Car were fitted from 6 real Pune trips (3-26.7 km), within about 5% (Auto is about 15% high on the 3 km trip). Uber Bike, Ola Bike and Rapido are still SAMPLE numbers.",
   "providers": [
     {
       "id": "uber",
@@ -50,11 +50,11 @@
       ],
       "rates": {
         "AUTO": {
-          "base": 30,
-          "includedKm": 1.5,
-          "perKm": 13,
-          "perMin": 1.0,
-          "minFare": 35
+          "base": 23.1,
+          "includedKm": 0,
+          "perKm": 17.15,
+          "perMin": 0,
+          "minFare": 0
         },
         "BIKE": {
           "base": 20,
@@ -64,13 +64,18 @@
           "minFare": 25
         },
         "CAR": {
-          "base": 50,
-          "includedKm": 1.0,
-          "perKm": 16,
-          "perMin": 1.5,
-          "minFare": 85
+          "base": 55.2,
+          "includedKm": 0,
+          "perKm": 15.91,
+          "perMin": 0,
+          "minFare": 0
         }
-      }
+      },
+      "spread": [
+        0.93,
+        1.07
+      ],
+      "_fitted_from": "CAR = Ola Mini (cheapest car). Prime Sedan is about 3-7% more. BIKE is still a sample."
     },
     {
       "id": "rapido",

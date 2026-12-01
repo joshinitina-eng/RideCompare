@@ -28,6 +28,8 @@ object RateCards {
                 packages = p.getJSONArray("packages").let { a -> (0 until a.length()).map { a.getString(it) } },
                 labelKeywords = p.getJSONArray("labelKeywords").let { a -> (0 until a.length()).map { a.getString(it) } },
                 rates = cards,
+                spreadLow = p.optJSONArray("spread")?.optDouble(0, 0.92) ?: 0.92,
+                spreadHigh = p.optJSONArray("spread")?.optDouble(1, 1.10) ?: 1.10,
             )
         }
     }
@@ -38,9 +40,9 @@ object FareEngine {
      * Estimate = base + (km beyond included) x perKm + minutes x perMin, never below minFare.
      * Shown as a range because the apps add taxes, tolls, surge and discounts.
      */
-    fun estimate(card: RateCard, route: Route, factor: Double = 1.0): Pair<Int, Int> {
+    fun estimate(card: RateCard, route: Route, factor: Double = 1.0, spreadLow: Double = 0.92, spreadHigh: Double = 1.10): Pair<Int, Int> {
         val billableKm = (route.distanceKm - card.includedKm).coerceAtLeast(0.0)
         val fare = maxOf(card.base + billableKm * card.perKm + route.durationMin * card.perMin, card.minFare) * factor
-        return Math.round(fare * 0.92).toInt() to Math.round(fare * 1.10).toInt()
+        return Math.round(fare * spreadLow).toInt() to Math.round(fare * spreadHigh).toInt()
     }
 }

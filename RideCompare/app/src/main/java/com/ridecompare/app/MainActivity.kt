@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -49,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,10 +75,21 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.osmdroid.config.Configuration
+import org.osmdroid.events.DelayedMapListener
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.views.MapView
+import java.io.File
 import kotlin.math.roundToInt
 
 // ----- look -----
@@ -120,7 +133,11 @@ fun App(vm: CompareViewModel = viewModel()) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.onStop() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
     Box(Modifier.fillMaxSize().background(Bg)) {
-        if (vm.route != null && vm.results.isNotEmpty()) ResultsScreen(vm) else HomeScreen(vm, onLocate)
+        when {
+            vm.mapOpen -> MapPickerScreen(vm)
+            vm.route != null && vm.results.isNotEmpty() -> ResultsScreen(vm)
+            else -> HomeScreen(vm, onLocate)
+        }
     }
     vm.askFareFor?.let { q -> FareDialog(q, onSave = { vm.recordActual(q, it) }, onSkip = vm::dismissAsk) }
 }
@@ -236,7 +253,19 @@ private fun TripCard(vm: CompareViewModel) {
             Column(Modifier.weight(1f)) {
                 PlaceField("Pickup", vm.pickupText, "Search pickup") { vm.onTextChange(Field.PICKUP, it) }
                 HorizontalDivider(color = Line)
-                PlaceField("Drop", vm.dropText, "Where are you going?") { vm.onTextChange(Field.DROP, it) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        PlaceField("Drop", vm.dropText, "Where are you going?") { vm.onTextChange(Field.DROP, it) }
+                    }
+                    Surface(
+                        onClick = vm::openMap,
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFEAF2EC),
+                        modifier = Modifier.padding(end = 6.dp).semantics { contentDescription = "Choose drop on map" },
+                    ) {
+                        Text("🗺 Map", Modifier.padding(horizontal = 10.dp, vertical = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+                    }
+                }
             }
             Surface(
                 onClick = vm::swap,
@@ -371,6 +400,83 @@ private fun Initials(provider: Provider) {
     }
 }
 
+// =================== Map picker ===================
+
+@Composable
+private fun MapPickerScreen(vm: CompareViewModel) {
+    val context = LocalContext.current
+    BackHandler { vm.closeMap() }
+    val start = vm.drop ?: vm.pickup
+    val mapView = remember {
+        Configuration.getInstance().apply {
+            userAgentValue = context.packageName
+            osmdroidBasePath = File(context.cacheDir, "osmdroid")
+            osmdroidTileCache = File(context.cacheDir, "osmdroid/tiles")
+        }
+        MapView(context).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setMultiTouchControls(true)
+            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+            controller.setZoom(16.0)
+            controller.setCenter(GeoPoint(start?.lat ?: 18.5204, start?.lon ?: 73.8567))
+            addMapListener(DelayedMapListener(object : MapListener {
+                override fun onScroll(event: ScrollEvent?): Boolean {
+                    vm.onMapMoved(mapCenter.latitude, mapCenter.longitude); return true
+                }
+                override fun onZoom(event: ZoomEvent?): Boolean {
+                    vm.onMapMoved(mapCenter.latitude, mapCenter.longitude); return true
+                }
+            }, 600))
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { mapView.onResume() }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { mapView.onPause() }
+    DisposableEffect(Unit) {
+        vm.onMapMoved(mapView.mapCenter.latitude, mapView.mapCenter.longitude)
+        onDispose { mapView.onDetach() }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        // The pin stays in the middle; the map moves under it. Its tip marks the point.
+        Text("📍", Modifier.align(Alignment.Center).padding(bottom = 44.dp), fontSize = 40.sp)
+
+        Row(Modifier.safeDrawingPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                onClick = vm::closeMap, shape = CircleShape, color = Color.White, shadowElevation = 3.dp,
+                modifier = Modifier.size(44.dp).semantics { contentDescription = "Back" },
+            ) { Box(contentAlignment = Alignment.Center) { Text("‹", fontSize = 28.sp, color = Ink) } }
+            Spacer(Modifier.width(8.dp))
+            Surface(shape = RoundedCornerShape(22.dp), color = Color.White, shadowElevation = 3.dp) {
+                Text("Move the map to place the pin on your drop", Modifier.padding(horizontal = 14.dp, vertical = 11.dp), fontSize = 13.sp, color = Ink)
+            }
+        }
+
+        Surface(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            color = Color.White,
+            shadowElevation = 8.dp,
+        ) {
+            Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 12.dp)) {
+                Text("Drop", fontSize = 12.sp, color = Muted, fontWeight = FontWeight.Medium)
+                val place = vm.mapPlace
+                Text(place?.name ?: "Finding address…", fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(place?.detail.orEmpty(), fontSize = 13.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = vm::setDropFromMap,
+                    enabled = place != null,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White),
+                ) { Text("Set as drop", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                Text("Map data © OpenStreetMap contributors", Modifier.fillMaxWidth().padding(top = 8.dp), fontSize = 10.sp, color = Muted, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
 // =================== Results ===================
 
 @Composable
@@ -453,6 +559,8 @@ private fun ResultsScreen(vm: CompareViewModel) {
     }
 }
 
+private fun fareText(q: FareQuote): String = if (q.low == q.high) "₹${q.low}" else "₹${q.low}–${q.high}"
+
 private fun tuneLabel(q: FareQuote): String =
     if (q.samples > 0) "Learned from ${q.samples} of your trips" else "Rough estimate · not tuned yet"
 
@@ -480,7 +588,7 @@ private fun BestCard(q: FareQuote, onOpen: () -> Unit) {
                     Text(noteFor(q), color = AccentSoft, fontSize = 13.sp)
                     Text(tuneLabel(q), color = AccentSoft, fontSize = 12.sp)
                 }
-                Text("₹${q.low}–${q.high}", color = Color.White, fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 28.sp)
+                Text(fareText(q), color = Color.White, fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 28.sp)
             }
             Button(
                 onClick = onOpen,
@@ -506,7 +614,7 @@ private fun QuoteRow(q: FareQuote, best: FareQuote, onOpen: () -> Unit) {
                 Text(tuneLabel(q), fontSize = 11.sp, color = if (q.samples > 0) Accent else Muted)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("₹${q.low}–${q.high}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(fareText(q), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
                 val more = q.mid - best.mid
                 if (more > 0) Text("+₹$more", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Warn)
             }

@@ -20,6 +20,9 @@ data class Provider(
     val packages: List<String>,
     val labelKeywords: List<String>,
     val rates: Map<Category, RateCard>,
+    /** Multipliers for the low and high end of the shown range; 1.0 and 1.0 shows one price. */
+    val spreadLow: Double = 0.92,
+    val spreadHigh: Double = 1.10,
 )
 
 data class FareQuote(
