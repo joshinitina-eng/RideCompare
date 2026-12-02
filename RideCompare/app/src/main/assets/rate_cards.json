@@ -113,7 +113,9 @@
     {
       "id": "bharattaxi",
       "name": "Bharat Taxi",
-      "packages": [],
+      "packages": [
+        "in.mobility.bharatTaxi"
+      ],
       "labelKeywords": [
         "bharat taxi"
       ],

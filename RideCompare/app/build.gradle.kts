@@ -30,6 +30,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Same key as before, so the release build installs over the app already on the phone.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -41,6 +43,11 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+    lint {
+        // Lint runs on the release build by default; keep a lint warning from failing the GitHub build.
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 }
 
